@@ -1,0 +1,147 @@
+from flask import Flask, request, render_template, flash, redirect, url_for
+import os
+import cv2
+import easyocr
+import re
+import numpy as np
+from werkzeug.utils import secure_filename
+import uuid
+from datetime import datetime
+import tempfile
+import firebase_admin
+from firebase_admin import storage
+
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'bmp', 'tiff'}
+
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def extract_phone_number(image_path):
+    try:
+        reader = easyocr.Reader(['en'])
+        image = cv2.imread(image_path)
+        if image is None:
+            return "No se pudo leer la imagen"
+            
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        results = reader.readtext(gray)
+        
+        phone_patterns = [
+            r'\b\d{3}[-.\s]?\d{3}[-.\s]?\d{4}\b',
+            r'\b\(\d{3}\)\s?\d{3}[-.\s]?\d{4}\b',
+            r'\b\d{10}\b'
+        ]
+        
+        extracted_text = ' '.join([result[1] for result in results])
+        
+        for pattern in phone_patterns:
+            matches = re.findall(pattern, extracted_text)
+            if matches:
+                phone = re.sub(r'[^\d]', '', matches[0])
+                if len(phone) == 10:
+                    return f"({phone[:3]}) {phone[3:6]}-{phone[6:]}"
+        
+        return extracted_text.strip() if extracted_text.strip() else "No se encontró número telefónico"
+    except Exception as e:
+        return f"Error al extraer número: {str(e)}"
+
+def process_drug_screening_image(image_path):
+    try:
+        image = cv2.imread(image_path)
+        if image is None:
+            return None
+        processed_image = cv2.convertScaleAbs(image, alpha=1.2, beta=10)
+        return processed_image
+    except Exception as e:
+        return None
+
+def save_to_firebase_storage(image_data, filename, folder="drug-screening"):
+    try:
+        bucket = storage.bucket()
+        blob = bucket.blob(f"{folder}/{filename}")
+        
+        _, buffer = cv2.imencode('.jpg', image_data)
+        blob.upload_from_string(buffer.tobytes(), content_type='image/jpeg')
+        blob.make_public()
+        return blob.public_url
+    except Exception as e:
+        return None
+
+def save_text_to_firebase_storage(text_content, filename, folder="drug-screening"):
+    try:
+        bucket = storage.bucket()
+        blob = bucket.blob(f"{folder}/{filename}")
+        blob.upload_from_string(text_content, content_type='text/plain')
+        blob.make_public()
+        return blob.public_url
+    except Exception as e:
+        return None
+
+def setup_drug_screening_routes(app):
+    @app.route('/drug-screening/')
+    def drug_screening_index():
+        return render_template('drug-screening/index.html')
+
+    @app.route('/drug-screening/process', methods=['POST'])
+    def drug_screening_process():
+        if 'front_image' not in request.files or 'back_image' not in request.files:
+            flash('Se requieren ambas imágenes (frontal y trasera)')
+            return redirect(url_for('drug_screening_index'))
+        
+        front_file = request.files['front_image']
+        back_file = request.files['back_image']
+        
+        if front_file.filename == '' or back_file.filename == '':
+            flash('Por favor selecciona ambas imágenes')
+            return redirect(url_for('drug_screening_index'))
+        
+        if not (allowed_file(front_file.filename) and allowed_file(back_file.filename)):
+            flash('Tipo de archivo inválido. Solo se permiten imágenes.')
+            return redirect(url_for('drug_screening_index'))
+        
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as front_temp:
+                front_file.save(front_temp.name)
+                front_temp_path = front_temp.name
+                
+            with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as back_temp:
+                back_file.save(back_temp.name)
+                back_temp_path = back_temp.name
+            
+            phone_number = extract_phone_number(back_temp_path)
+            front_processed = process_drug_screening_image(front_temp_path)
+            back_processed = process_drug_screening_image(back_temp_path)
+            
+            if front_processed is None or back_processed is None:
+                flash('Error procesando las imágenes')
+                return redirect(url_for('drug_screening_index'))
+            
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            unique_id = str(uuid.uuid4())[:8]
+            
+            front_filename = f"drugscreening_front_{timestamp}_{unique_id}.jpg"
+            back_filename = f"drugscreening_back_{timestamp}_{unique_id}.jpg"
+            phone_filename = f"phone_number_{timestamp}_{unique_id}.txt"
+            
+            front_url = save_to_firebase_storage(front_processed, front_filename)
+            back_url = save_to_firebase_storage(back_processed, back_filename)
+            
+            phone_content = f"Phone Number: {phone_number}\nProcessed on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+            phone_url = save_text_to_firebase_storage(phone_content, phone_filename)
+            
+            os.unlink(front_temp_path)
+            os.unlink(back_temp_path)
+            
+            result = {
+                'front_image': front_url,
+                'back_image': back_url,
+                'phone_file': phone_url,
+                'phone_number': phone_number
+            }
+            
+            flash(f'¡Imágenes procesadas exitosamente! Número extraído: {phone_number}')
+            return render_template('drug-screening/result.html', result=result)
+            
+        except Exception as e:
+            flash(f'Error procesando imágenes: {str(e)}')
+            return redirect(url_for('drug_screening_index'))

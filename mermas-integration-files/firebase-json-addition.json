@@ -1,0 +1,27 @@
+{
+  "comentario": "Agregar estas líneas a tu firebase.json existente en la sección 'rewrites'",
+  "nueva_rewrite_rule": {
+    "source": "/drug-screening/**",
+    "destination": "/drug-screening/index.html"
+  },
+  "ejemplo_completo": {
+    "hosting": {
+      "public": "public",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "rewrites": [
+        {
+          "source": "/drug-screening/**",
+          "destination": "/drug-screening/index.html"
+        },
+        {
+          "source": "**",
+          "destination": "/index.html"
+        }
+      ]
+    }
+  }
+}

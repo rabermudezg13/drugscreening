@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drug Screening Document Processor</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+        input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            border: 2px dashed #ddd;
+            border-radius: 5px;
+            background-color: #fafafa;
+        }
+        input[type="text"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        .submit-btn {
+            background-color: #007bff;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 20px;
+        }
+        .submit-btn:hover {
+            background-color: #0056b3;
+        }
+        .flash-messages {
+            margin-bottom: 20px;
+        }
+        .flash-message {
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 10px;
+        }
+        .flash-message.error {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        .info-text {
+            background-color: #e3f2fd;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            border-left: 4px solid #2196f3;
+        }
+        .preview-container {
+            display: none;
+            margin-top: 10px;
+        }
+        .preview-image {
+            max-width: 200px;
+            max-height: 200px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Drug Screening Document Processor</h1>
+        
+        <div class="info-text">
+            <strong>Instrucciones:</strong>
+            <ul>
+                <li>Suba la imagen frontal del drug screening</li>
+                <li>Suba la imagen trasera con el número telefónico escrito a mano</li>
+                <li>Especifique la carpeta donde guardar los documentos procesados</li>
+                <li>El sistema extraerá automáticamente el número telefónico y guardará los archivos</li>
+            </ul>
+        </div>
+
+        <div class="flash-messages">
+            {% with messages = get_flashed_messages() %}
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="flash-message error">{{ message }}</div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+        </div>
+
+        <form action="{{ url_for('process_images') }}" method="post" enctype="multipart/form-data">
+            <div class="form-group">
+                <label for="front_image">Imagen Frontal del Drug Screening:</label>
+                <input type="file" id="front_image" name="front_image" accept="image/*" required onchange="previewImage(this, 'front-preview')">
+                <div id="front-preview" class="preview-container">
+                    <img id="front-img" class="preview-image" alt="Vista previa frontal">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="back_image">Imagen Trasera (con número telefónico):</label>
+                <input type="file" id="back_image" name="back_image" accept="image/*" required onchange="previewImage(this, 'back-preview')">
+                <div id="back-preview" class="preview-container">
+                    <img id="back-img" class="preview-image" alt="Vista previa trasera">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="output_folder">Carpeta de Destino:</label>
+                <input type="text" id="output_folder" name="output_folder" placeholder="processed_documents" value="processed_documents">
+            </div>
+
+            <button type="submit" class="submit-btn">Procesar Imágenes</button>
+        </form>
+    </div>
+
+    <script>
+        function previewImage(input, previewId) {
+            const preview = document.getElementById(previewId);
+            const img = preview.querySelector('img');
+            
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                
+                reader.onload = function(e) {
+                    img.src = e.target.result;
+                    preview.style.display = 'block';
+                };
+                
+                reader.readAsDataURL(input.files[0]);
+            } else {
+                preview.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
